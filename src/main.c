@@ -1,20 +1,22 @@
-#include "stm32f4xx_hal.h"
+#include "stm32f4xx.h"
+
+void nop_delay(uint32_t count) { // Why volatile?
+  while (count--) {
+    __asm("nop"); // Could probably just do an empty while, but don't want compiler to mess it up somehow
+  }
+}
 
 int main() {
-    HAL_Init();
-    __HAL_RCC_GPIOA_CLK_ENABLE();
-    GPIO_InitTypeDef gpio_conf;
-    gpio_conf.Pin = GPIO_PIN_5;
-    gpio_conf.Mode = GPIO_MODE_OUTPUT_PP;
-    gpio_conf.Pull = GPIO_NOPULL;
-    gpio_conf.Speed = GPIO_SPEED_FREQ_LOW;
+  RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN; // Enable GPIO A on "Advanced High-Performance Bus 1"
+  // ENR is Enable Register
+  // The RCC_AHB1ENR_GPIOAEN is just a value that encodes the bit it needs to set for GPIOA
 
-    HAL_GPIO_Init(GPIOA, &gpio_conf);
+  // Each register is 2 bits. LED is on pin 5
+  GPIOA->MODER &= ~(3U << 10); // Set those two specifically to 0
+  GPIOA->MODER |= (1U << 10); // Set those two to 01 without touching other bits
 
-    while (1) {
-        HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);
-        HAL_Delay(250);
-    }
-
-    return 0;
+  while (1) {
+    GPIOA->ODR ^= (1U << 5); // XOR flip 5th bit of the output, which is the pin 5 LED
+    nop_delay(1000000);
+  }
 }
