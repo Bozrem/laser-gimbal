@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 #include "stm32f4xx_hal.h"
 #include "servo.h"
 #include "imu.h"
@@ -28,6 +30,8 @@ int main() {
   // If IMU stuff works, do a little laser sweep to show everything is working
   uint16_t current_pulse = 1500;
   int16_t step = 15; // Kinda abritrary, but it works.
+
+  printf("All is setup, entering superloop...\n");
 
   while (1) {
     current_pulse += step;
