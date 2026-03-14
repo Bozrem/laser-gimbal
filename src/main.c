@@ -1,54 +1,44 @@
-#include "stm32f4xx.h"
-#include "stm32f446xx.h"
+#include "stm32f4xx_hal.h"
+#include "servo.h"
+#include "imu.h"
 
-void nop_delay(volatile uint32_t count) { // Why volatile?
-  while (count--) {
-    __asm("nop"); // Could probably just do an empty while, but don't want compiler to mess it up somehow
-  }
-}
+IMU_State_t imu;
 
 int main() {
-  RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN; // Enable GPIO A on "Advanced High-Performance Bus 1"
-  RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-  // ENR is Enable Register
-  // The RCC_AHB1ENR_GPIOAEN is just a value that encodes the bit it needs to set for GPIOA
+  HAL_Init();
 
-  // Each register is 2 bits. LED is on pin 5
-  GPIOA->MODER &= ~(3U << 10); // Set those two specifically to 0
-  GPIOA->MODER |= (1U << 11); // Set those two to 10 (Alternate Function mode) without touching other bits
+  Servo_Init();
 
-  GPIOA->AFR[0] &= ~(15U << 20); // Mask those to 0
-  GPIOA->AFR[0] |= (1U << 20); // Sets to AF1, I think the 0 specifies that I'm doing AFRL and not AFRH
-  // AF1 corresponds to TIM1 and TIM2 (see pg. 178 of the RM)
+  uint8_t imu_status = IMU_Init();
 
-  // Timer setup - Using TIM2, which (i think) is 84MHz
-  TIM2->PSC = 16 - 1; // Runs effectively at 1MHz now. 1 million ticks is a second, and 1 tick is a microsecond
-  TIM2->ARR = 20000 - 1; // If I want 50hz, thats 1MHz / 50Hz = 20000
-  TIM2->CCR1 = 1500; // 1500 ticks means 1500 microseconds, which is 1.5ms of being pin high, which servo knows is 90 degree (center)
+  if (imu_status == 2) {
+    // ERROR 2: Rapid stutter (10Hz) -> Check VCC, GND, SCL, SDA wiring.
+    while (1) {
+      Servo_SetPulse(2000); HAL_Delay(500);
+      Servo_SetPulse(1000); HAL_Delay(500);
+    }
+  } else if (imu_status == 3) {
+    // ERROR 3: Slow, wide sweep (1Hz) -> Wiring is perfect, but AD0/Address is wrong.
+    while (1) {
+      Servo_SetPulse(2000); HAL_Delay(2000);
+      Servo_SetPulse(1000); HAL_Delay(2000);
+    }
+  }
 
-  TIM2->CCMR1 &= ~(7U << 4);
-  TIM2->CCMR1 |= (6U << 4); // Make bits 110, which means PWM mode 1
-  // PWM mode 1 means do high when counter < CCR, low otherwise
-  // At 1500, this would be 1500 ticks high, followed by 18500 ticks low
-
-  // This section enables preload, which makes it so that the CCR is only replaced at the end of each period
-  //  (avoids writing in the middle of a high and messing with the servo)
-  TIM2->CCMR1 |= TIM_CCMR1_OC1PE;
-
-  // Turn on the timer
-  TIM2->CCER |= TIM_CCER_CC1E; // Let timer connect to GPIO pin
-  TIM2->CR1 |= TIM_CR1_CEN; // Start counting (CEN = counter enable)
-
-  int pulse_step = 5;
+  // If IMU stuff works, do a little laser sweep to show everything is working
+  uint16_t current_pulse = 1500;
+  int16_t step = 15; // Kinda abritrary, but it works.
 
   while (1) {
-    TIM2->CCR1 += pulse_step;
+    current_pulse += step;
 
-    // Switch direction if at limit
-    if (TIM2->CCR1 >= 2400 || TIM2->CCR1 <= 600) {
-      pulse_step = -pulse_step;
+    // Reverse direction when at mechanical limits
+    if (current_pulse >= 2400 || current_pulse <= 600) {
+      step = -step;
     }
 
-    nop_delay(5000); 
+    Servo_SetPulse(current_pulse);
+
+    HAL_Delay(10); // 100hz superloop
   }
 }

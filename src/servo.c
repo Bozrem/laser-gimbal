@@ -2,7 +2,7 @@
 
 extern uint32_t SystemCoreClock;
 
-void servo_init() {
+void Servo_Init() {
   RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN; // Enable GPIO A on "Advanced High-Performance Bus 1"
   RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
   // ENR is Enable Register

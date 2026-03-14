@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 // Initialize the timer and GPIO for the servo
-void Servo_Init(void);
+void Servo_Init();
 
 // Directly set the raw pulse width in microseconds (1000 to 2000)
 void Servo_SetPulse(uint16_t microseconds);
