@@ -3,6 +3,11 @@
 extern uint32_t SystemCoreClock;
 
 void Servo_Init() {
+  // NOTE:
+  // This was the first part of the project I made. I wanted to really understand GPIO interaction, so it's
+  // made without the HAL. Figured I may as well keep what works.
+
+
   RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN; // Enable GPIO A on "Advanced High-Performance Bus 1"
   RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
   // ENR is Enable Register
@@ -37,14 +42,23 @@ void Servo_Init() {
   TIM2->CR1 |= TIM_CR1_CEN; // Start counting (CEN = counter enable)
 }
 
-void Servo_SetPulse(uint16_t microseconds) {
-    // Basic bounds checking to protect the physical motor
-    if (microseconds > 2400) microseconds = 2400;
-    if (microseconds < 600) microseconds = 600;
 
-    TIM2->CCR1 = microseconds;
+void Servo_SetPulse(uint16_t microseconds) {
+  if (microseconds > 2400) microseconds = 2400;
+  if (microseconds < 600) microseconds = 600;
+
+  TIM2->CCR1 = microseconds;
 }
 
+
 void Servo_SetAngle(float angle) {
-  // TODO:
+  // Clamp the angle to prevent physical damage (-45 to +45 degrees)
+  if (angle > 45.0f)  angle = 45.0f;
+  if (angle < -45.0f) angle = -45.0f;
+
+  // Map angle to microseconds
+  // 500us deviation / 45 degrees = 11.111us per degree
+  float microseconds = 1500.0f + (angle * 11.111f);
+
+  Servo_SetPulse((uint16_t)microseconds);
 }

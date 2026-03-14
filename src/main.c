@@ -3,14 +3,20 @@
 #include "stm32f4xx_hal.h"
 #include "servo.h"
 #include "imu.h"
+#include "math_filter.h"
+
+// Open loop (box mounted) is 1, horn mount is 0
+#define OPEN_LOOP_MODE 1
 
 IMU_State_t imu;
 
 int main() {
   HAL_Init();
 
+  printf("Initializing Servo...\n");
   Servo_Init();
 
+  printf("Initializing IMU...\n");
   uint8_t imu_status = IMU_Init();
 
   if (imu_status == 2) {
@@ -27,27 +33,34 @@ int main() {
     }
   }
 
-  // If IMU stuff works, do a little laser sweep to show everything is working
-  uint16_t current_pulse = 1500;
-  int16_t step = 15; // Kinda abritrary, but it works.
+  printf("Calibrating IMU...\n");
+  IMU_Calibrate(&imu);
+
 
   printf("All is setup, entering superloop...\n");
 
-  while (1) {
-    current_pulse += step;
 
-    // Reverse direction when at mechanical limits
-    if (current_pulse >= 2400 || current_pulse <= 600) {
-      step = -step;
+  float current_servo_ang = 0.0f;
+
+  while (1) {
+    IMU_Update(&imu);
+    Math_UpdateAngles(&imu, 0.01f); // 0.01f means 10ms for the dt
+
+    float measured_ang = imu.pitch; // Change based on how IMU is mounted
+
+    if (OPEN_LOOP_MODE == 1) {
+      Servo_SetAngle(-measured_ang);
+    } else {
+      float error = 0.0f - measured_ang; // Target is 0 degrees (level)
+      float kP = 0.5f; // Proportional gain (tuning parameter)
+
+      current_servo_ang += (error * kP);
+      Servo_SetAngle(current_servo_ang);
     }
 
-    IMU_Update(&imu);
-
-    printf("Accel: %6d %6d %6d | Gyro: %6d %6d %6d\r\n", 
-          imu.accel_x_raw, imu.accel_y_raw, imu.accel_z_raw,
-          imu.gyro_x_raw, imu.gyro_y_raw, imu.gyro_z_raw);
-
-    Servo_SetPulse(current_pulse);
+    printf("Accel(g): %5.2f %5.2f %5.2f | Pitch: %6.2f deg | Roll: %6.2f deg\r\n", 
+           imu.accel_x, imu.accel_y, imu.accel_z,
+           imu.pitch, imu.roll);
 
     HAL_Delay(10); // 100hz superloop
   }

@@ -71,20 +71,54 @@ uint8_t IMU_Init(void) {
 }
 
 
+// Designed to run at the start to calculate static error
+void IMU_Calibrate(IMU_State_t *imu) {
+  long ax_sum = 0, ay_sum = 0, az_sum = 0;
+  long gx_sum = 0, gy_sum = 0, gz_sum = 0;
+  const int samples = 500;
+
+  for (int i = 0; i < samples; i++) {
+    IMU_Update(imu); // Pulls raw data into the struct
+    ax_sum += imu->accel_x_raw;
+    ay_sum += imu->accel_y_raw;
+    az_sum += imu->accel_z_raw;
+    gx_sum += imu->gyro_x_raw;
+    gy_sum += imu->gyro_y_raw;
+    gz_sum += imu->gyro_z_raw;
+    HAL_Delay(2); 
+  }
+
+  imu->ax_offset = ax_sum / samples;
+  imu->ay_offset = ay_sum / samples;
+  // Z-axis feels 1g (16384) when flat. The offset is the difference from 16384.
+  imu->az_offset = (az_sum / samples) - 16384; 
+
+  imu->gx_offset = gx_sum / samples;
+  imu->gy_offset = gy_sum / samples;
+  imu->gz_offset = gz_sum / samples;
+}
+
+
 void IMU_Update(IMU_State_t *imu) {
   uint8_t buffer[14];
-
-  // Read 14 sequential bytes starting from ACCEL_XOUT_H
-  HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, MPU6050_I2C_ADDR, REGISTER_DATA_START, I2C_MEMADD_SIZE_8BIT, buffer, 14, 100);
+  HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, MPU6050_I2C_ADDR, 0x3B, 1, buffer, 14, 100);
 
   if (status == HAL_OK) {
-    // Bitwise OR the High and Low bytes, cast to signed 16-bit
-    imu->accel_x_raw = (int16_t)((buffer[0] << 8) | buffer[1]);
-    imu->accel_y_raw = (int16_t)((buffer[2] << 8) | buffer[3]);
-    imu->accel_z_raw = (int16_t)((buffer[4] << 8) | buffer[5]);
-    // 6 and 7 (hehe) are temp readings. I don't really care about them
-    imu->gyro_x_raw = (int16_t)((buffer[8] << 8) | buffer[9]);
-    imu->gyro_y_raw = (int16_t)((buffer[10] << 8) | buffer[11]);
-    imu->gyro_z_raw = (int16_t)((buffer[12] << 8) | buffer[13]);
+    // 1. Extract Raw
+    imu->accel_x_raw = (buffer[0] << 8) | buffer[1];
+    imu->accel_y_raw = (buffer[2] << 8) | buffer[3];
+    imu->accel_z_raw = (buffer[4] << 8) | buffer[5];
+    imu->gyro_x_raw = (buffer[8] << 8) | buffer[9];
+    imu->gyro_y_raw = (buffer[10] << 8) | buffer[11];
+    imu->gyro_z_raw = (buffer[12] << 8) | buffer[13];
+
+    // 2. Apply Calibration Offsets and Scale to Physical Units
+    imu->accel_x = (float)(imu->accel_x_raw - imu->ax_offset) / 16384.0f;
+    imu->accel_y = (float)(imu->accel_y_raw - imu->ay_offset) / 16384.0f;
+    imu->accel_z = (float)(imu->accel_z_raw - imu->az_offset) / 16384.0f;
+
+    imu->gyro_x = (float)(imu->gyro_x_raw - imu->gx_offset) / 131.0f;
+    imu->gyro_y = (float)(imu->gyro_y_raw - imu->gy_offset) / 131.0f;
+    imu->gyro_z = (float)(imu->gyro_z_raw - imu->gz_offset) / 131.0f;
   }
 }
