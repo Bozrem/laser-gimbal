@@ -7,7 +7,7 @@
 
 #define REGISTER_WHO_AM_I 0x75
 #define REGISTER_POWER_MANAGEMENT_1 0x6B
-
+#define REGISTER_DATA_START 0x3B
 
 I2C_HandleTypeDef hi2c1;
 
@@ -72,5 +72,19 @@ uint8_t IMU_Init(void) {
 
 
 void IMU_Update(IMU_State_t *imu) {
-    // TODO: Actual reading
+  uint8_t buffer[14];
+
+  // Read 14 sequential bytes starting from ACCEL_XOUT_H
+  HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, MPU6050_I2C_ADDR, REGISTER_DATA_START, I2C_MEMADD_SIZE_8BIT, buffer, 14, 100);
+
+  if (status == HAL_OK) {
+    // Bitwise OR the High and Low bytes, cast to signed 16-bit
+    imu->accel_x_raw = (int16_t)((buffer[0] << 8) | buffer[1]);
+    imu->accel_y_raw = (int16_t)((buffer[2] << 8) | buffer[3]);
+    imu->accel_z_raw = (int16_t)((buffer[4] << 8) | buffer[5]);
+    // 6 and 7 (hehe) are temp readings. I don't really care about them
+    imu->gyro_x_raw = (int16_t)((buffer[8] << 8) | buffer[9]);
+    imu->gyro_y_raw = (int16_t)((buffer[10] << 8) | buffer[11]);
+    imu->gyro_z_raw = (int16_t)((buffer[12] << 8) | buffer[13]);
+  }
 }

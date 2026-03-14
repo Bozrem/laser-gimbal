@@ -41,6 +41,12 @@ int main() {
       step = -step;
     }
 
+    IMU_Update(&imu);
+
+    printf("Accel: %6d %6d %6d | Gyro: %6d %6d %6d\r\n", 
+          imu.accel_x_raw, imu.accel_y_raw, imu.accel_z_raw,
+          imu.gyro_x_raw, imu.gyro_y_raw, imu.gyro_z_raw);
+
     Servo_SetPulse(current_pulse);
 
     HAL_Delay(10); // 100hz superloop
