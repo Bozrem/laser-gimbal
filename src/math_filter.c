@@ -2,7 +2,7 @@
 #include <math.h>
 
 #define RAD_TO_DEG 57.2957795131f
-#define ALPHA 0.80f
+#define ALPHA 0.60f
 
 void Math_UpdateAngles(IMU_State_t *imu, float dt) {
     // 1. Calculate absolute angles from the Accelerometer
